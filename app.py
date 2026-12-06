@@ -198,6 +198,12 @@ st.markdown(
     .step-line {flex: 1; height: 3px; margin: 0 .6rem; background: rgba(128,128,128,.3); border-radius: 3px; min-width: 14px;}
     .step-line.done {background: #11998e;}
     @media (max-width: 640px) {.step span.lbl {display: none;} .step.active span.lbl {display: inline;}}
+    .bars {margin: .3rem 0 .8rem 0;}
+    .bar-row {display: flex; align-items: center; gap: .6rem; margin: .38rem 0;}
+    .bar-label {flex: 0 0 42%; font-size: .85rem; line-height: 1.15; overflow-wrap: anywhere;}
+    .bar-track {flex: 1; height: 14px; border-radius: 999px; background: rgba(128,128,128,.22); overflow: hidden;}
+    .bar-fill {height: 100%; border-radius: 999px; min-width: 4px;}
+    .bar-value {flex: 0 0 1.2rem; text-align: right; font-weight: 700; font-size: .9rem;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -377,8 +383,17 @@ else:
 
         # ---- Ratings chart ----
         st.subheader("📊 Ratings at a glance")
-        chart_df = pd.DataFrame({"Rating (0-5)": list(ratings.values())}, index=list(ratings.keys()))
-        st.bar_chart(chart_df)
+        # Static HTML bars (no zoom/pan, so the page scrolls smoothly on phones)
+        rows = []
+        for n, r in sorted(ratings.items(), key=lambda x: x[1]):
+            color = "#ef473a" if r <= 2 else ("#f7b733" if r == 3 else "#2fd27a")
+            rows.append(
+                f'<div class="bar-row"><div class="bar-label">{n}</div>'
+                f'<div class="bar-track"><div class="bar-fill" style="width:{r / 5 * 100:.0f}%;background:{color}"></div></div>'
+                f'<div class="bar-value">{r}</div></div>'
+            )
+        st.markdown(f'<div class="bars">{"".join(rows)}</div>', unsafe_allow_html=True)
+        st.caption("Sorted from weakest to strongest rating (0 to 5).")
 
         # ---- What-if analysis ----
         def prob_with(changes):
