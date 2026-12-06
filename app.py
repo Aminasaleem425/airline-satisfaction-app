@@ -1,3 +1,4 @@
+import gzip
 import os
 
 import joblib
@@ -18,7 +19,9 @@ def find_file(name):
     return os.path.join(BASE, name)
 
 
-MODEL_PATH = find_file("airline_model.pkl")
+MODEL_PATH = find_file("airline_model.pkl.gz")
+if not os.path.exists(MODEL_PATH):
+    MODEL_PATH = find_file("airline_model.pkl")
 SCALER_PATH = find_file("scaler.pkl")  # optional: sirf tab jab training mein scaler use kiya ho
 
 # Model ko jis order mein columns mile the, wahi order yahan hona chahiye (27 features).
@@ -73,7 +76,11 @@ RATING_COLUMNS = [
 
 @st.cache_resource
 def load_artifacts():
-    model = joblib.load(MODEL_PATH)
+    if MODEL_PATH.endswith(".gz"):
+        with gzip.open(MODEL_PATH, "rb") as f:
+            model = joblib.load(f)
+    else:
+        model = joblib.load(MODEL_PATH)
     scaler = joblib.load(SCALER_PATH) if os.path.exists(SCALER_PATH) else None
     return model, scaler
 
@@ -93,7 +100,7 @@ except Exception as e:
     size = os.path.getsize(MODEL_PATH) if os.path.exists(MODEL_PATH) else "file nahi mili"
     st.info(
         f"Model ka path: {MODEL_PATH}\n\n"
-        f"File size (bytes): {size} (sahi size: 18620558)\n\n"
+        f"File size (bytes): {size} (.gz ka sahi size: 2269612, .pkl ka: 18620558)\n\n"
         f"Python {sys.version.split()[0]} | scikit-learn {sklearn.__version__} | "
         f"numpy {numpy.__version__} | joblib {joblib.__version__}"
     )
