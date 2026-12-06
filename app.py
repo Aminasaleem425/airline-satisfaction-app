@@ -3,6 +3,7 @@ import os
 
 import joblib
 import numpy as np
+import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="SkyPulse | Passenger Satisfaction", page_icon="✈️", layout="wide")
@@ -373,6 +374,83 @@ else:
                 )
             else:
                 st.write("No service rated 4 or above.")
+
+        # ---- Ratings chart ----
+        st.subheader("📊 Ratings at a glance")
+        chart_df = pd.DataFrame({"Rating (0-5)": list(ratings.values())}, index=list(ratings.keys()))
+        st.bar_chart(chart_df)
+
+        # ---- What-if analysis ----
+        def prob_with(changes):
+            """Satisfied probability if some ratings were different."""
+            Xw = build_features(
+                st.session_state["gender"],
+                st.session_state["customer_type"],
+                st.session_state["travel_type"],
+                st.session_state["travel_class"],
+                {**numeric_values, **changes},
+            )
+            return float(dict(zip(model.classes_, model.predict_proba(Xw)[0])).get("satisfied", 0.0))
+
+        st.subheader("💡 What if services improved?")
+        if is_sat and not weak:
+            st.write("This passenger is already likely satisfied, so no improvement is needed. 🎉")
+        else:
+            if weak:
+                p_new = prob_with({n: 4 for n, _ in weak})
+                w1, w2 = st.columns(2)
+                w1.metric(
+                    "If every poorly rated service reached 4",
+                    f"{p_new * 100:.0f}%",
+                    delta=f"{(p_new - p_sat) * 100:+.0f} pts",
+                )
+                p_best = prob_with({n: 5 for n, r in ratings.items() if r < 5})
+                w2.metric(
+                    "If every service reached 5",
+                    f"{p_best * 100:.0f}%",
+                    delta=f"{(p_best - p_sat) * 100:+.0f} pts",
+                )
+            if not is_sat:
+                gains = []
+                for n, r in ratings.items():
+                    if r < 5:
+                        g = prob_with({n: 5}) - p_sat
+                        if g > 0:
+                            gains.append((g, n))
+                gains.sort(reverse=True)
+                if gains:
+                    st.markdown("**Most effective single improvements (raised to 5):**")
+                    st.markdown(
+                        "".join(f'<span class="chip ok">{n}: +{g * 100:.0f} pts</span>' for g, n in gains[:4]),
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.caption(
+                        "No single service change would raise the chance on its own. "
+                        "Improving several services together works better."
+                    )
+
+        # ---- Downloadable report ----
+        report = pd.DataFrame([{
+            "Gender": st.session_state["gender"],
+            "Customer Type": st.session_state["customer_type"],
+            "Type of Travel": st.session_state["travel_type"],
+            "Class": st.session_state["travel_class"],
+            "Age": st.session_state["age"],
+            "Flight Distance": st.session_state["distance"],
+            "Departure Delay": st.session_state["dep_delay"],
+            "Arrival Delay": st.session_state["arr_delay"],
+            **ratings,
+            "Prediction": "Satisfied" if is_sat else "Neutral or Dissatisfied",
+            "Probability Satisfied (%)": round(p_sat * 100, 1),
+        }])
+        st.download_button(
+            "⬇️ Download report (CSV)",
+            report.to_csv(index=False),
+            file_name="satisfaction_report.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
     except Exception as e:
         st.error(f"Prediction error: {type(e).__name__}: {e}")
         st.exception(e)
