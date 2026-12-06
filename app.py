@@ -16,24 +16,22 @@ st.write(
 )
 
 
-# Safe model loading function
+# Safe model loading with exact error display
 @st.cache_resource
 def load_model():
   try:
     return joblib.load("airline_model.pkl")
   except Exception as e:
+    st.error(f"⚠️ Asal Error yeh hai: {e}")
     return None
 
 
 model = load_model()
 
 if model is None:
-  st.error(
-    "⚠️ Model file (`airline_model.pkl`) load hone mein error aa raha hai!"
-  )
-  st.info(
-    "Baraye meherbani ensure karein ke model file GitHub repository ke root"
-    " folder mein mojood hai."
+  st.warning(
+      "Model load nahi ho saka. Upar diye gaye error ko dekh kar hum isay foran"
+      " theek kar lenge."
   )
 else:
   st.success("Model kamyabi se load ho gaya hai! 🚀")
@@ -105,7 +103,6 @@ else:
 
   # Prediction Button
   if st.button("Predict Satisfaction", type="primary"):
-    # Yahan input data ko DataFrame mein convert kiya jata hai (model ke mutabiq features adjust ho sakte hain)
     input_data = pd.DataFrame({
         "Customer Type": [customer_type],
         "Type of Travel": [type_of_travel],
@@ -138,7 +135,4 @@ else:
       else:
         st.warning("⚠️ **Result: Passenger is Neutral or Dissatisfied.**")
     except Exception as e:
-      st.error(
-          f"Prediction run karne mein error aaya hai: {e}. (Ho sakta hai"
-          " features ki columns training data se match na ho rahi hon)"
-      )
+      st.error(f"Prediction run karne mein error aaya hai: {e}")
