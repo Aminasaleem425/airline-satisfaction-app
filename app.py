@@ -90,10 +90,22 @@ DEFAULTS = dict(
     gender="Female", customer_type="Loyal Customer", travel_type="Business travel",
     travel_class="Business", age=30, distance=1000, dep_delay=0, arr_delay=0,
 )
+STEPS = ["Passenger", "Flight", "Ratings", "Result"]
+
+st.session_state.setdefault("step", 0)
 for key, value in DEFAULTS.items():
     st.session_state.setdefault(key, value)
 for name in RATING_COLUMNS:
     st.session_state.setdefault(f"r_{name}", 3)
+
+# Streamlit forgets the value of a widget that is not shown on the current step,
+# so we re-assign every value on each run to keep it alive between steps.
+for key in list(DEFAULTS) + [f"r_{n}" for n in RATING_COLUMNS]:
+    st.session_state[key] = st.session_state[key]
+
+
+def go_to(step):
+    st.session_state["step"] = step
 
 
 def apply_preset(name):
@@ -102,6 +114,15 @@ def apply_preset(name):
         st.session_state[key] = p[key]
     for rating_name in RATING_COLUMNS:
         st.session_state[f"r_{rating_name}"] = p["rating"]
+    st.session_state["step"] = 3  # jump straight to the result
+
+
+def reset_form():
+    for key, value in DEFAULTS.items():
+        st.session_state[key] = value
+    for rating_name in RATING_COLUMNS:
+        st.session_state[f"r_{rating_name}"] = 3
+    st.session_state["step"] = 0
 
 
 def build_features(gender, customer_type, travel_type, travel_class, numeric_values):
@@ -163,6 +184,19 @@ st.markdown(
         background: rgba(239,71,58,.14); border: 1px solid rgba(239,71,58,.45); font-size: .85rem;
     }
     .chip.ok {background: rgba(56,239,125,.14); border-color: rgba(56,239,125,.5);}
+    .stepper {display: flex; align-items: center; margin: .2rem 0 1.4rem 0;}
+    .step {display: flex; align-items: center; gap: .5rem; font-weight: 600; opacity: .55;}
+    .step .dot {
+        width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
+        justify-content: center; background: rgba(128,128,128,.25); font-size: .95rem;
+    }
+    .step.active {opacity: 1;}
+    .step.active .dot {background: linear-gradient(120deg, #2c5364, #38ef7d); color: #fff;}
+    .step.done {opacity: .9;}
+    .step.done .dot {background: #11998e; color: #fff;}
+    .step-line {flex: 1; height: 3px; margin: 0 .6rem; background: rgba(128,128,128,.3); border-radius: 3px; min-width: 14px;}
+    .step-line.done {background: #11998e;}
+    @media (max-width: 640px) {.step span.lbl {display: none;} .step.active span.lbl {display: inline;}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -191,7 +225,7 @@ except Exception as e:
 # ---------------- Sidebar ----------------
 with st.sidebar:
     st.header("⚡ Quick examples")
-    st.caption("Fill the whole form with one click.")
+    st.caption("Load a sample passenger and see the result with one click.")
     for preset_name in PRESETS:
         st.button(preset_name, on_click=apply_preset, args=(preset_name,), use_container_width=True)
 
@@ -207,18 +241,44 @@ with st.sidebar:
         "surveys. It is a decision-support estimate, not a guarantee."
     )
 
-# ---------------- Inputs ----------------
-tab_passenger, tab_flight, tab_ratings = st.tabs(["👤 Passenger", "🛫 Flight", "⭐ Service ratings"])
+# ---------------- Stepper ----------------
+step = st.session_state["step"]
+parts = []
+for i, label in enumerate(STEPS):
+    state_cls = "active" if i == step else ("done" if i < step else "")
+    icon = "✓" if i < step else str(i + 1)
+    parts.append(f'<div class="step {state_cls}"><div class="dot">{icon}</div><span class="lbl">{label}</span></div>')
+    if i < len(STEPS) - 1:
+        parts.append(f'<div class="step-line {"done" if i < step else ""}"></div>')
+st.markdown(f'<div class="stepper">{"".join(parts)}</div>', unsafe_allow_html=True)
 
-with tab_passenger:
+
+def nav_buttons(back_to=None, next_label=None, next_to=None):
+    """Back / Next buttons shown at the bottom of each step."""
+    cols = st.columns(2)
+    with cols[0]:
+        if back_to is not None:
+            st.button("← Back", on_click=go_to, args=(back_to,), use_container_width=True, key=f"back_{step}")
+    with cols[1]:
+        st.button(next_label, on_click=go_to, args=(next_to,), type="primary",
+                  use_container_width=True, key=f"next_{step}")
+
+
+# ---------------- Step 1: Passenger ----------------
+if step == 0:
+    st.subheader("👤 Step 1 of 3: Passenger")
     c1, c2 = st.columns(2)
     with c1:
         st.selectbox("Gender", ["Female", "Male"], key="gender")
         st.selectbox("Customer Type", ["Loyal Customer", "disloyal Customer"], key="customer_type")
     with c2:
         st.number_input("Age", min_value=7, max_value=85, key="age")
+    st.write("")
+    nav_buttons(next_label="Next →", next_to=1)
 
-with tab_flight:
+# ---------------- Step 2: Flight ----------------
+elif step == 1:
+    st.subheader("🛫 Step 2 of 3: Flight")
     c1, c2 = st.columns(2)
     with c1:
         st.selectbox("Type of Travel", ["Business travel", "Personal Travel"], key="travel_type")
@@ -227,8 +287,12 @@ with tab_flight:
     with c2:
         st.number_input("Departure Delay (minutes)", min_value=0, max_value=1600, key="dep_delay")
         st.number_input("Arrival Delay (minutes)", min_value=0, max_value=1600, key="arr_delay")
+    st.write("")
+    nav_buttons(back_to=0, next_label="Next →", next_to=2)
 
-with tab_ratings:
+# ---------------- Step 3: Service ratings ----------------
+elif step == 2:
+    st.subheader("⭐ Step 3 of 3: Service ratings")
     st.caption("0 = very poor, 5 = excellent")
     for group_name, items in RATING_GROUPS.items():
         st.markdown(f"**{group_name}**")
@@ -236,12 +300,11 @@ with tab_ratings:
         for i, name in enumerate(items):
             with cols[i % 2]:
                 st.slider(name, 0, 5, key=f"r_{name}")
+    st.write("")
+    nav_buttons(back_to=1, next_label="🔮 Predict Satisfaction", next_to=3)
 
-st.write("")
-go = st.button("🔮 Predict Satisfaction", type="primary", use_container_width=True)
-
-# ---------------- Prediction ----------------
-if go:
+# ---------------- Result ----------------
+else:
     ratings = {name: st.session_state[f"r_{name}"] for name in RATING_COLUMNS}
     numeric_values = {
         "Age": st.session_state["age"],
@@ -313,6 +376,13 @@ if go:
     except Exception as e:
         st.error(f"Prediction error: {type(e).__name__}: {e}")
         st.exception(e)
+
+    st.write("")
+    b1, b2 = st.columns(2)
+    with b1:
+        st.button("← Edit ratings", on_click=go_to, args=(2,), use_container_width=True, key="edit_ratings")
+    with b2:
+        st.button("🔄 New prediction", on_click=reset_form, type="primary", use_container_width=True, key="new_pred")
 
 st.divider()
 st.caption("SkyPulse · Airline Passenger Satisfaction Prediction · Built with Streamlit and scikit-learn")
