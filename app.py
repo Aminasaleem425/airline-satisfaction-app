@@ -85,7 +85,18 @@ try:
     model, scaler = load_artifacts()
 except Exception as e:
     st.error(f"Model load nahi ho saka: {type(e).__name__}: {e}")
-    st.info(f"Model ka path: {MODEL_PATH}")
+    import sys
+
+    import numpy
+    import sklearn
+
+    size = os.path.getsize(MODEL_PATH) if os.path.exists(MODEL_PATH) else "file nahi mili"
+    st.info(
+        f"Model ka path: {MODEL_PATH}\n\n"
+        f"File size (bytes): {size} (sahi size: 18620558)\n\n"
+        f"Python {sys.version.split()[0]} | scikit-learn {sklearn.__version__} | "
+        f"numpy {numpy.__version__} | joblib {joblib.__version__}"
+    )
     st.stop()
 
 # ---------------- Inputs ----------------
