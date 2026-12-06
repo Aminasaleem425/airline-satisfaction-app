@@ -1,74 +1,144 @@
-import streamlit as st
-import pandas as pd
 import joblib
+import numpy as np
+import pandas as pd
+import streamlit as st
 
-# 1. Load your saved model
-model = joblib.load('airline_model.pkl')
+# Page configuration
+st.set_page_config(
+    page_title="Airline Passenger Satisfaction Predictor",
+    page_icon="✈️",
+    layout="wide",
+)
 
-# 2. Website Title
-st.title("✈️ Airline Passenger Satisfaction Predictor")
-st.write("Fill in the passenger details below to predict if they will be satisfied.")
+st.title("✈️ Airline Passenger Satisfaction Prediction App")
+st.write(
+    "Apni flight ka data darj karein taake andaza lagaya ja sakay ke passenger satisfied tha ya nahi."
+)
 
-# 3. Input Boxes & Sliders for the User
-gender = st.selectbox("Gender", ["Male", "Female"])
-customer_type = st.selectbox("Customer Type", ["Loyal Customer", "disloyal Customer"])
-age = st.number_input("Age", min_value=7, max_value=100, value=30)
-travel_type = st.selectbox("Type of Travel", ["Business travel", "Personal Travel"])
-travel_class = st.selectbox("Class", ["Business", "Eco", "Eco Plus"])
-flight_distance = st.number_input("Flight Distance", min_value=30, max_value=10000, value=1000)
 
-st.subheader("Rate the Services (0 = Not Applicable, 1 = Worst, 5 = Best)")
-wifi = st.slider("Inflight Wifi Service", 0, 5, 3)
-time_conv = st.slider("Departure/Arrival Time Convenient", 0, 5, 3)
-online_booking = st.slider("Ease of Online Booking", 0, 5, 3)
-gate_location = st.slider("Gate Location", 0, 5, 3)
-food_drink = st.slider("Food and Drink", 0, 5, 3)
-online_boarding = st.slider("Online Boarding", 0, 5, 4)
-seat_comfort = st.slider("Seat Comfort", 0, 5, 4)
-entertainment = st.slider("Inflight Entertainment", 0, 5, 4)
-onboard_service = st.slider("On-board Service", 0, 5, 4)
-leg_room = st.slider("Leg Room Service", 0, 5, 4)
-baggage = st.slider("Baggage Handling", 0, 5, 4)
-checkin = st.slider("Check-in Service", 0, 5, 3)
-inflight_service = st.slider("Inflight Service", 0, 5, 4)
-cleanliness = st.slider("Cleanliness", 0, 5, 4)
+# Safe model loading function
+@st.cache_resource
+def load_model():
+  try:
+    return joblib.load("airline_model.pkl")
+  except Exception as e:
+    return None
 
-dep_delay = st.number_input("Departure Delay (Minutes)", min_value=0, value=0)
-arr_delay = st.number_input("Arrival Delay (Minutes)", min_value=0.0, value=0.0)
 
-# 4. Predict Button
-if st.button("Predict Satisfaction"):
-    # Put all user answers into a table matching your dataset columns
-    user_data = pd.DataFrame([{
-        'Gender': gender,
-        'Customer Type': customer_type,
-        'Age': age,
-        'Type of Travel': travel_type,
-        'Class': travel_class,
-        'Flight Distance': flight_distance,
-        'Inflight wifi service': wifi,
-        'Departure/Arrival time convenient': time_conv,
-        'Ease of Online booking': online_booking,
-        'Gate location': gate_location,
-        'Food and drink': food_drink,
-        'Online boarding': online_boarding,
-        'Seat comfort': seat_comfort,
-        'Inflight entertainment': entertainment,
-        'On-board service': onboard_service,
-        'Leg room service': leg_room,
-        'Baggage handling': baggage,
-        'Checkin service': checkin,
-        'Inflight service': inflight_service,
-        'Cleanliness': cleanliness,
-        'Departure Delay in Minutes': dep_delay,
-        'Arrival Delay in Minutes': arr_delay
-    }])
+model = load_model()
 
-    # Ask the model to predict
-    result = model.predict(user_data)[0]
+if model is None:
+  st.error(
+    "⚠️ Model file (`airline_model.pkl`) load hone mein error aa raha hai!"
+  )
+  st.info(
+    "Baraye meherbani ensure karein ke model file GitHub repository ke root"
+    " folder mein mojood hai."
+  )
+else:
+  st.success("Model kamyabi se load ho gaya hai! 🚀")
 
-    # Show the final answer on screen
-    if result == "satisfied":
-        st.success("😊 Prediction: The passenger is SATISFIED!")
-    else:
-        st.error("😐 Prediction: The passenger is NEUTRAL OR DISSATISFIED.") 
+  # Sidebar ya main area mein user inputs ke liye form
+  st.subheader("Passenger aur Flight ki Details Darj Karein:")
+
+  col1, col2, col3 = st.columns(3)
+
+  with col1:
+    customer_type = st.selectbox(
+        "Customer Type", ["Loyal Customer", "Disloyal Customer"]
+    )
+    type_of_travel = st.selectbox(
+        "Type of Travel", ["Personal Travel", "Business travel"]
+    )
+    class_type = st.selectbox("Class", ["Business", "Eco", "Eco Plus"])
+    age = st.number_input("Age", min_value=7, max_value=85, value=30)
+    flight_distance = st.number_input(
+        "Flight Distance", min_value=100, max_value=5000, value=1000
+    )
+
+  with col2:
+    inflight_wifi = st.slider(
+        "Inflight wifi service", min_value=0, max_value=5, value=3
+    )
+    departure_arrival_time = st.slider(
+        "Departure/Arrival time convenient", min_value=0, max_value=5, value=3
+    )
+    ease_of_online_booking = st.slider(
+        "Ease of Online booking", min_value=0, max_value=5, value=3
+    )
+    gate_location = st.slider("Gate location", min_value=0, max_value=5, value=3)
+    food_and_drink = st.slider(
+        "Food and drink", min_value=0, max_value=5, value=3
+    )
+
+  with col3:
+    online_boarding = st.slider(
+        "Online boarding", min_value=0, max_value=5, value=3
+    )
+    seat_comfort = st.slider("Seat comfort", min_value=0, max_value=5, value=3)
+    inflight_entertainment = st.slider(
+        "Inflight entertainment", min_value=0, max_value=5, value=3
+    )
+    on_board_service = st.slider(
+        "On-board service", min_value=0, max_value=5, value=3
+    )
+    leg_room_service = st.slider(
+        "Leg room service", min_value=0, max_value=5, value=3
+    )
+
+  col4, col5 = st.columns(2)
+  with col4:
+    baggage_handling = st.slider(
+        "Baggage handling", min_value=0, max_value=5, value=3
+    )
+    checkin_service = st.slider(
+        "Checkin service", min_value=0, max_value=5, value=3
+    )
+  with col5:
+    inflight_service = st.slider(
+        "Inflight service", min_value=0, max_value=5, value=3
+    )
+    cleanliness = st.slider("Cleanliness", min_value=0, max_value=5, value=3)
+    departure_delay = st.number_input(
+        "Departure Delay in Minutes", min_value=0, max_value=1500, value=0
+    )
+
+  # Prediction Button
+  if st.button("Predict Satisfaction", type="primary"):
+    # Yahan input data ko DataFrame mein convert kiya jata hai (model ke mutabiq features adjust ho sakte hain)
+    input_data = pd.DataFrame({
+        "Customer Type": [customer_type],
+        "Type of Travel": [type_of_travel],
+        "Class": [class_type],
+        "Age": [age],
+        "Flight Distance": [flight_distance],
+        "Inflight wifi service": [inflight_wifi],
+        "Departure/Arrival time convenient": [departure_arrival_time],
+        "Ease of Online booking": [ease_of_online_booking],
+        "Gate location": [gate_location],
+        "Food and drink": [food_and_drink],
+        "Online boarding": [online_boarding],
+        "Seat comfort": [seat_comfort],
+        "Inflight entertainment": [inflight_entertainment],
+        "On-board service": [on_board_service],
+        "Leg room service": [leg_room_service],
+        "Baggage handling": [baggage_handling],
+        "Checkin service": [checkin_service],
+        "Inflight service": [inflight_service],
+        "Cleanliness": [cleanliness],
+        "Departure Delay in Minutes": [departure_delay],
+    })
+
+    try:
+      prediction = model.predict(input_data)
+      if prediction[0] == 1 or prediction[0] == "satisfied":
+        st.success(
+            "🎉 **Result: Passenger is Satisfied!** (Khushgawar Safar)"
+        )
+      else:
+        st.warning("⚠️ **Result: Passenger is Neutral or Dissatisfied.**")
+    except Exception as e:
+      st.error(
+          f"Prediction run karne mein error aaya hai: {e}. (Ho sakta hai"
+          " features ki columns training data se match na ho rahi hon)"
+      )
