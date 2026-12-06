@@ -11,7 +11,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 
 
 def find_file(name):
-    """File repo ke root mein ho ya model/ folder mein, dono jagah dhoond leta hai."""
+    """Look for the file in the repo root and in the model/ folder."""
     for folder in (BASE, os.path.join(BASE, "model")):
         path = os.path.join(folder, name)
         if os.path.exists(path):
@@ -22,10 +22,10 @@ def find_file(name):
 MODEL_PATH = find_file("airline_model.pkl.gz")
 if not os.path.exists(MODEL_PATH):
     MODEL_PATH = find_file("airline_model.pkl")
-SCALER_PATH = find_file("scaler.pkl")  # optional: sirf tab jab training mein scaler use kiya ho
+SCALER_PATH = find_file("scaler.pkl")  # optional: only needed if a scaler was used during training
 
-# Model ko jis order mein columns mile the, wahi order yahan hona chahiye (27 features).
-# Ye order pd.get_dummies(df) (drop_first=False) wala hai: pehle numeric, phir dummy columns.
+# Columns must be in the same order the model was trained on (27 features).
+# This is the pd.get_dummies(df) (drop_first=False) order: numeric columns first, then dummies.
 FEATURE_ORDER = [
     "Age",
     "Flight Distance",
@@ -86,28 +86,28 @@ def load_artifacts():
 
 
 st.title("✈️ Airline Passenger Satisfaction Prediction")
-st.write("Apni flight ka data darj karein taake andaza lagaya ja sakay ke passenger satisfied tha ya nahi.")
+st.write("Enter the flight details below to predict whether the passenger was satisfied or not.")
 
 try:
     model, scaler = load_artifacts()
 except Exception as e:
-    st.error(f"Model load nahi ho saka: {type(e).__name__}: {e}")
+    st.error(f"Could not load the model: {type(e).__name__}: {e}")
     import sys
 
     import numpy
     import sklearn
 
-    size = os.path.getsize(MODEL_PATH) if os.path.exists(MODEL_PATH) else "file nahi mili"
+    size = os.path.getsize(MODEL_PATH) if os.path.exists(MODEL_PATH) else "file not found"
     st.info(
-        f"Model ka path: {MODEL_PATH}\n\n"
-        f"File size (bytes): {size} (.gz ka sahi size: 2269612, .pkl ka: 18620558)\n\n"
+        f"Model path: {MODEL_PATH}\n\n"
+        f"File size (bytes): {size} (expected: 2269612 for .gz, 18620558 for .pkl)\n\n"
         f"Python {sys.version.split()[0]} | scikit-learn {sklearn.__version__} | "
         f"numpy {numpy.__version__} | joblib {joblib.__version__}"
     )
     st.stop()
 
 # ---------------- Inputs ----------------
-st.subheader("Passenger aur flight ki maloomat")
+st.subheader("Passenger and flight details")
 
 col1, col2 = st.columns(2)
 with col1:
@@ -125,7 +125,7 @@ with col3:
 with col4:
     arr_delay = st.number_input("Arrival Delay (minutes)", min_value=0, value=0)
 
-st.subheader("Service ratings (0 = bura, 5 = behtareen)")
+st.subheader("Service ratings (0 = very poor, 5 = excellent)")
 ratings = {}
 left, right = st.columns(2)
 for i, name in enumerate(RATING_COLUMNS):
@@ -133,7 +133,7 @@ for i, name in enumerate(RATING_COLUMNS):
         ratings[name] = st.slider(name, 0, 5, 3)
 
 # ---------------- Prediction ----------------
-if st.button("Predict karein", type="primary"):
+if st.button("Predict Satisfaction", type="primary"):
     row = {
         "Age": age,
         "Flight Distance": distance,
@@ -161,13 +161,13 @@ if st.button("Predict karein", type="primary"):
         classes = list(model.classes_)
 
         if pred == "satisfied":
-            st.success("😊 Passenger **Satisfied** hoga")
+            st.success("😊 The passenger is predicted to be **Satisfied**")
         else:
-            st.error("😞 Passenger **Neutral ya Dissatisfied** hoga")
+            st.error("😞 The passenger is predicted to be **Neutral or Dissatisfied**")
 
-        st.write("Imkaan (probability):")
+        st.write("Prediction probability:")
         for cls, p in zip(classes, proba):
             st.progress(float(p), text=f"{cls}: {p * 100:.1f}%")
     except Exception as e:
-        st.error(f"Prediction mein masla: {type(e).__name__}: {e}")
+        st.error(f"Prediction error: {type(e).__name__}: {e}")
         st.exception(e)
