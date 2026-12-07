@@ -20,9 +20,11 @@ def find_file(name):
     return os.path.join(BASE, name)
 
 
-MODEL_PATH = find_file("airline_model.pkl.gz")
-if not os.path.exists(MODEL_PATH):
-    MODEL_PATH = find_file("airline_model.pkl")
+# Look for the Random Forest file saved by the notebook first, then older names.
+MODEL_PATH = find_file("random_forest_model.pkl")
+for _name in ("airline_model.pkl.gz", "airline_model.pkl"):
+    if not os.path.exists(MODEL_PATH):
+        MODEL_PATH = find_file(_name)
 
 # The model was trained on 27 columns in this exact order:
 #   9 one-hot columns first, then 18 numeric columns that were standardized
@@ -126,6 +128,35 @@ def reset_form():
     st.session_state["step"] = 0
 
 
+RAW_COLUMNS = [
+    "Gender", "Customer Type", "Age", "Type of Travel", "Class", "Flight Distance",
+    "Inflight wifi service", "Departure/Arrival time convenient", "Ease of Online booking",
+    "Gate location", "Food and drink", "Online boarding", "Seat comfort",
+    "Inflight entertainment", "On-board service", "Leg room service", "Baggage handling",
+    "Checkin service", "Inflight service", "Cleanliness",
+    "Departure Delay in Minutes", "Arrival Delay in Minutes",
+]
+
+
+def make_input(gender, customer_type, travel_type, travel_class, numeric_values):
+    """Build the model input.
+
+    The notebook's saved model is a Pipeline (one-hot encoding + scaling + Random Forest),
+    so it receives the raw 22 columns and does its own preprocessing. A bare model
+    (older file) receives the already-encoded 27 columns instead.
+    """
+    if hasattr(model, "steps"):
+        row = {
+            "Gender": gender,
+            "Customer Type": customer_type,
+            "Type of Travel": travel_type,
+            "Class": travel_class,
+            **numeric_values,
+        }
+        return pd.DataFrame([row])[RAW_COLUMNS]
+    return build_features(gender, customer_type, travel_type, travel_class, numeric_values)
+
+
 def build_features(gender, customer_type, travel_type, travel_class, numeric_values):
     """Return a (1, 27) array in the same layout the model was trained on."""
     dummies = [
@@ -209,25 +240,49 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.markdown(
-    """
-    <div class="hero">
-        <h1>✈️ SkyPulse</h1>
-        <p>Predict whether a passenger will leave a flight <b>satisfied</b> or
-        <b>neutral / dissatisfied</b>, and see which services need attention.</p>
-        <span class="pill">🤖 K-Nearest Neighbors model</span>
-        <span class="pill">📊 83,000+ passenger records</span>
-        <span class="pill">⚡ Instant prediction</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
 try:
     model = load_model()
 except Exception as e:
     st.error(f"Could not load the model: {type(e).__name__}: {e}")
     st.stop()
+
+# The model name shown in the app is read from the loaded object itself,
+# so the label can never disagree with the model that really makes the prediction.
+MODEL_NAMES = {
+    "RandomForestClassifier": "Random Forest",
+    "KNeighborsClassifier": "K-Nearest Neighbors",
+    "DecisionTreeClassifier": "Decision Tree",
+    "LogisticRegression": "Logistic Regression",
+    "GradientBoostingClassifier": "Gradient Boosting",
+    "XGBClassifier": "XGBoost",
+}
+_inner = model.steps[-1][1] if hasattr(model, "steps") else model  # handles sklearn Pipelines
+MODEL_CLASS = type(_inner).__name__
+MODEL_LABEL = MODEL_NAMES.get(MODEL_CLASS, MODEL_CLASS)
+MODEL_DETAIL = (
+    f"{MODEL_LABEL} ({_inner.n_estimators} trees)" if hasattr(_inner, "n_estimators") else MODEL_LABEL
+)
+
+if getattr(_inner, "n_features_in_", 27) != 27:
+    st.error(
+        f"The loaded {MODEL_LABEL} model expects {_inner.n_features_in_} input columns, "
+        "but this app builds 27. The model file and the app's preprocessing do not match."
+    )
+    st.stop()
+
+st.markdown(
+    f"""
+    <div class="hero">
+        <h1>✈️ SkyPulse</h1>
+        <p>Predict whether a passenger will leave a flight <b>satisfied</b> or
+        <b>neutral / dissatisfied</b>, and see which services need attention.</p>
+        <span class="pill">🤖 {MODEL_LABEL} model</span>
+        <span class="pill">📊 Airline survey data</span>
+        <span class="pill">⚡ Instant prediction</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
@@ -247,6 +302,9 @@ with st.sidebar:
         "The prediction comes from a machine-learning model trained on past passenger "
         "surveys. It is a decision-support estimate, not a guarantee."
     )
+    st.info(f"🧠 Model in use: **{MODEL_DETAIL}**")
+    if MODEL_CLASS == "RandomForestClassifier":
+        st.caption("Notebook results: test accuracy 96.25%, ROC AUC 0.994.")
 
 # ---------------- Stepper ----------------
 step = st.session_state["step"]
@@ -320,7 +378,7 @@ else:
         "Departure Delay in Minutes": st.session_state["dep_delay"],
         "Arrival Delay in Minutes": st.session_state["arr_delay"],
     }
-    X = build_features(
+    X = make_input(
         st.session_state["gender"],
         st.session_state["customer_type"],
         st.session_state["travel_type"],
@@ -346,6 +404,7 @@ else:
                 unsafe_allow_html=True,
             )
 
+        st.caption(f"Prediction made by: {MODEL_DETAIL}")
         m1, m2, m3 = st.columns(3)
         m1.metric("Satisfied probability", f"{p_sat * 100:.1f}%")
         m2.metric("Neutral / Dissatisfied", f"{(1 - p_sat) * 100:.1f}%")
@@ -398,7 +457,7 @@ else:
         # ---- What-if analysis ----
         def prob_with(changes):
             """Satisfied probability if some ratings were different."""
-            Xw = build_features(
+            Xw = make_input(
                 st.session_state["gender"],
                 st.session_state["customer_type"],
                 st.session_state["travel_type"],
